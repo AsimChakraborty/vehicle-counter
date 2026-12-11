@@ -1,0 +1,886 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vehicle Counter System — TMC Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #070d1c;
+    --bg2: #0b1428;
+    --panel: #0f1a33;
+    --panel2: #13203d;
+    --line: #22325a;
+    --text: #e6ecff;
+    --muted: #8ea0c9;
+    --accent: #4f9dff;
+    --green: #2fd27a;
+    --red: #ff5d6c;
+    --amber: #ffb020;
+    --car: #4f9dff;
+    --bus: #ffb020;
+    --truck: #b06bff;
+    --moto: #2fd27a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background:
+      radial-gradient(1100px 600px at 15% -10%, #12224a 0%, transparent 55%),
+      radial-gradient(900px 500px at 110% 10%, #0e2b4a 0%, transparent 50%),
+      var(--bg);
+    color: var(--text); min-height: 100vh;
+  }
+  .wrap { max-width: 1440px; margin: 0 auto; padding: 22px 22px 60px; }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+    border-bottom: 1px solid var(--line); padding-bottom: 16px;
+  }
+  .brand h1 { font-size: 24px; margin: 0; letter-spacing: -0.4px; }
+  .brand h1 span { color: var(--accent); }
+  .brand .tag { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .top-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .pill {
+    font-size: 12px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line); padding: 7px 12px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .pill.live .dot { background: var(--red); box-shadow: 0 0 10px var(--red); animation: blink 1.3s infinite; }
+  .pill.ok .dot { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.25} }
+
+  /* ---------- Control bar ---------- */
+  .controls-panel {
+    background: linear-gradient(180deg, var(--panel2), var(--panel));
+    border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; margin-bottom: 18px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.35);
+  }
+  .controls-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; }
+  .drop {
+    flex: 1 1 320px; border: 2px dashed var(--line); border-radius: 12px;
+    padding: 16px 18px; cursor: pointer; transition: .2s;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .drop.hover { border-color: var(--accent); background: rgba(79,157,255,.08); }
+  .drop .icon { font-size: 26px; }
+  .drop .dtxt strong { display: block; font-size: 14px; }
+  .drop .dtxt span { font-size: 12px; color: var(--muted); }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+  select, input[type=number] {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 9px; padding: 9px 11px; font-size: 13px; min-width: 140px;
+  }
+  button {
+    border: 0; border-radius: 9px; padding: 10px 18px; font-size: 13px;
+    font-weight: 600; cursor: pointer; transition: .15s;
+  }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .primary { background: var(--accent); color: #06132b; }
+  .primary:hover:not(:disabled) { background: #6cb0ff; }
+  .ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .ghost:hover:not(:disabled) { border-color: var(--accent); }
+
+  .file-chip {
+    display: none; align-items: center; gap: 10px; margin-top: 12px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 14px; font-size: 12px; width: fit-content;
+  }
+  .file-chip .name { font-weight: 600; }
+  .file-chip .size { color: var(--muted); }
+  .file-chip .remove {
+    border: 0; background: transparent; color: var(--muted); cursor: pointer;
+    font-size: 15px; line-height: 1; padding: 0 2px;
+  }
+  .file-chip .remove:hover { color: var(--red); }
+
+  .progress-box { margin-top: 14px; display: none; }
+  .progress-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 7px; }
+  .bar { height: 8px; background: var(--panel); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #7ec0ff); transition: width .3s; }
+
+  .error {
+    display: none; margin-top: 14px; background: rgba(255,93,108,.1);
+    border: 1px solid rgba(255,93,108,.4); color: #ffb3b9;
+    padding: 11px 13px; border-radius: 9px; font-size: 13px;
+  }
+
+  /* ---------- Dashboard grid ---------- */
+  .grid {
+    display: grid; gap: 16px;
+    grid-template-columns: 1.15fr 1.05fr 0.85fr;
+    grid-template-areas:
+      "live counts alerts"
+      "flow flow gauge"
+      "class class gauge";
+  }
+  @media (max-width: 1080px) {
+    .grid {
+      grid-template-columns: 1fr 1fr;
+      grid-template-areas:
+        "live counts"
+        "alerts alerts"
+        "flow flow"
+        "gauge gauge"
+        "class class";
+    }
+  }
+  @media (max-width: 680px) {
+    .grid { grid-template-columns: 1fr; grid-template-areas: "live" "counts" "alerts" "flow" "gauge" "class"; }
+  }
+
+  .panel {
+    background: linear-gradient(180deg, var(--panel2), var(--panel));
+    border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.35); min-width: 0;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 14px;
+  }
+  .panel-title {
+    font-size: 13px; font-weight: 700; letter-spacing: .4px;
+    text-transform: uppercase; color: #cdd9f5;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .panel-title::before {
+    content: ""; width: 4px; height: 15px; border-radius: 2px; background: var(--accent);
+  }
+  .panel-sub { font-size: 11px; color: var(--muted); }
+
+  .area-live { grid-area: live; } .area-counts { grid-area: counts; }
+  .area-alerts { grid-area: alerts; } .area-flow { grid-area: flow; }
+  .area-gauge { grid-area: gauge; } .area-class { grid-area: class; }
+
+  /* Live feed */
+  .live-wrap { position: relative; border-radius: 10px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+  #liveImg { width: 100%; display: block; min-height: 300px; object-fit: contain; }
+  .live-idle {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px;
+    color: var(--muted); font-size: 13px; text-align: center; padding: 20px;
+    background: repeating-linear-gradient(45deg, #0a1226, #0a1226 12px, #0b1428 12px, #0b1428 24px);
+  }
+  .live-idle .big { font-size: 30px; }
+
+  /* Counts */
+  .count-list { display: flex; flex-direction: column; gap: 9px; }
+  .count-row {
+    display: flex; align-items: center; gap: 11px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 13px;
+  }
+  .count-row .sw { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
+  .count-row .nm { flex: 1; font-size: 13px; color: #c6d2ee; }
+  .count-row .vl { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .count-total {
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: baseline;
+  }
+  .count-total .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .count-total .v { font-size: 30px; font-weight: 700; color: var(--accent); }
+  .count-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .split {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 11px 13px;
+  }
+  .split.in { border-left: 3px solid var(--green); }
+  .split.out { border-left: 3px solid var(--red); }
+  .split .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .split .v { font-size: 26px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  /* Alerts */
+  .alerts-list { display: flex; flex-direction: column; gap: 9px; }
+  .alert {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.35;
+  }
+  .alert .ic { flex: 0 0 auto; font-size: 14px; }
+  .alert.info { border-color: rgba(79,157,255,.4); }
+  .alert.warn { border-color: rgba(255,176,32,.5); background: rgba(255,176,32,.06); }
+  .alert.ok { border-color: rgba(47,210,122,.4); }
+  .alert.err { border-color: rgba(255,93,108,.5); background: rgba(255,93,108,.07); }
+  .alert .t { font-weight: 600; }
+  .alert .d { color: var(--muted); margin-top: 2px; }
+  .alerts-note { margin-top: 12px; font-size: 11px; color: var(--muted); }
+
+  /* Stat cards (gauge panel top) */
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .stat {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 11px 13px;
+  }
+  .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .stat .v { font-size: 20px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+  /* Gauge */
+  .gauge-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .gauge-wrap svg { width: 100%; max-width: 240px; }
+  .gauge-center {
+    position: absolute; top: 52%; left: 50%; transform: translate(-50%, -30%);
+    text-align: center;
+  }
+  .gauge-center .v { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .gauge-center .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+
+  /* Charts */
+  .chart-box { position: relative; height: 180px; }
+  .chart-box.tall { height: 200px; }
+
+  /* Results */
+  .results { display: none; margin-top: 18px; }
+  .result-grid {
+    display: grid; gap: 16px; grid-template-columns: 1.3fr 1fr;
+  }
+  @media (max-width: 900px) { .result-grid { grid-template-columns: 1fr; } }
+  video { width: 100%; border-radius: 10px; background: #000; border: 1px solid var(--accent); }
+  .download-row { margin-top: 12px; }
+  a.download { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13px; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .big { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .big .label { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .big .value { font-size: 26px; font-weight: 800; margin-top: 4px; }
+  .v-green { color: var(--green); } .v-red { color: var(--red); } .v-blue { color: var(--accent); }
+  .fps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 9px; }
+  .fps { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 10px 11px; }
+  .fps .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
+  .fps .v { font-size: 16px; font-weight: 700; margin-top: 2px; }
+
+  /* Toasts */
+  #toastContainer {
+    position: fixed; top: 18px; right: 18px; z-index: 1000;
+    display: flex; flex-direction: column; gap: 10px; max-width: 340px;
+  }
+  .toast {
+    display: flex; align-items: flex-start; gap: 10px;
+    background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 11px; padding: 12px 14px; font-size: 13px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.45);
+    transition: opacity .3s, transform .3s;
+  }
+  .toast.success { border-color: rgba(47,210,122,.5); }
+  .toast.error { border-color: rgba(255,93,108,.5); }
+  .toast-exit { opacity: 0; transform: translateX(24px); }
+</style>
+</head>
+<body>
+<div id="toastContainer"></div>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <h1>Vehicle Counter System — <span>TMC Dashboard</span></h1>
+      <div class="tag">Real-Time Multi-Lane Traffic Analysis &amp; Constraint Monitoring</div>
+    </div>
+    <div class="top-meta">
+      <span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Idle</span></span>
+      <span class="pill">Model: {{ model }}</span>
+      <span class="pill" id="clock">--:--:--</span>
+    </div>
+  </div>
+
+  <!-- Control bar -->
+  <div class="controls-panel" id="uploadPanel">
+    <div class="controls-row">
+      <div class="drop" id="drop">
+        <div class="icon">🎞️</div>
+        <div class="dtxt">
+          <strong>Drop a video here or click to browse</strong>
+          <span>MP4 · AVI · MOV · MKV · WEBM</span>
+        </div>
+        <input type="file" id="file" accept="video/*" hidden />
+      </div>
+      <div class="field">
+        <label>Processing speed</label>
+        <select id="stride">
+          <option value="1">Accurate (all frames)</option>
+          <option value="2" selected>Balanced (every 2nd)</option>
+          <option value="3">Fast (every 3rd)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Confidence</label>
+        <input type="number" id="conf" value="0.35" min="0.05" max="0.95" step="0.05" />
+      </div>
+      <button class="primary" id="start" disabled>Process video</button>
+      <button class="ghost" id="sample">Try sample</button>
+    </div>
+
+    <div class="progress-box" id="pbox">
+      <div class="progress-row">
+        <span id="pstatus">Queued…</span>
+        <span id="ppct">0%</span>
+      </div>
+      <div class="bar"><div id="pbar"></div></div>
+    </div>
+    <div class="error" id="error"></div>
+  </div>
+
+  <!-- Dashboard -->
+  <div class="grid">
+
+    <!-- Live camera feed -->
+    <div class="panel area-live">
+      <div class="panel-head">
+        <span class="panel-title">Live Camera Feed</span>
+        <span class="panel-sub" id="liveFrame">—</span>
+      </div>
+      <div class="live-wrap">
+        <img id="liveImg" alt="Live annotated vehicle stream" />
+        <div class="live-idle" id="liveIdle">
+          <div class="big">🎥</div>
+          <div>Waiting for a video — upload one or run the sample</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Current traffic counts -->
+    <div class="panel area-counts">
+      <div class="panel-head">
+        <span class="panel-title">Current Traffic Counts</span>
+        <span class="panel-sub">unique vehicles</span>
+      </div>
+      <div class="count-list">
+        <div class="count-row"><span class="sw" style="background:var(--car)"></span><span class="nm">Cars</span><span class="vl" id="cCar">0</span></div>
+        <div class="count-row"><span class="sw" style="background:var(--truck)"></span><span class="nm">Trucks</span><span class="vl" id="cTruck">0</span></div>
+        <div class="count-row"><span class="sw" style="background:var(--bus)"></span><span class="nm">Buses</span><span class="vl" id="cBus">0</span></div>
+        <div class="count-row"><span class="sw" style="background:var(--moto)"></span><span class="nm">Motorcycles</span><span class="vl" id="cMoto">0</span></div>
+      </div>
+      <div class="count-total">
+        <span class="k">Total unique</span>
+        <span class="v" id="cTotal">0</span>
+      </div>
+      <div class="count-split">
+        <div class="split in"><div class="k">IN · entered</div><div class="v v-green" id="cIn">0</div></div>
+        <div class="split out"><div class="k">OUT · exited</div><div class="v v-red" id="cOut">0</div></div>
+      </div>
+    </div>
+
+    <!-- Constraint alerts -->
+    <div class="panel area-alerts">
+      <div class="panel-head">
+        <span class="panel-title">Constraint Alerts</span>
+        <span class="panel-sub" id="alertCount">0</span>
+      </div>
+      <div class="alerts-list" id="alertsList">
+        <div class="alert ok"><span class="ic">✓</span><div><div class="t">All clear</div><div class="d">No active constraints.</div></div></div>
+      </div>
+      <div class="alerts-note">Speed &amp; lane rules arrive in Phase 2.</div>
+    </div>
+
+    <!-- Flow over time -->
+    <div class="panel area-flow">
+      <div class="panel-head">
+        <span class="panel-title">Traffic Flow — Live</span>
+        <span class="panel-sub">unique · IN · OUT</span>
+      </div>
+      <div class="chart-box"><canvas id="flowChart"></canvas></div>
+    </div>
+
+    <!-- Performance stats + gauge -->
+    <div class="panel area-gauge">
+      <div class="panel-head">
+        <span class="panel-title">Processing Performance</span>
+        <span class="panel-sub">CPU</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat"><div class="k">Source FPS</div><div class="v" id="sSrcFps">—</div></div>
+        <div class="stat"><div class="k">Processing FPS</div><div class="v" id="sProcFps">—</div></div>
+        <div class="stat"><div class="k">Heavy vehicle share</div><div class="v" id="sHeavy">—</div></div>
+        <div class="stat"><div class="k">Frames</div><div class="v" id="sFrames">—</div></div>
+      </div>
+      <div class="gauge-wrap">
+        <svg viewBox="0 0 200 120" aria-hidden="true">
+          <path d="M20 105 A80 80 0 0 1 180 105" fill="none" stroke="#22325a" stroke-width="14" stroke-linecap="round"/>
+          <path id="gaugeArc" d="M20 105 A80 80 0 0 1 180 105" fill="none" stroke="url(#ggrad)" stroke-width="14" stroke-linecap="round"
+                stroke-dasharray="0 251" />
+          <defs>
+            <linearGradient id="ggrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#2fd27a"/>
+              <stop offset="55%" stop-color="#4f9dff"/>
+              <stop offset="100%" stop-color="#b06bff"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="gauge-center">
+          <div class="v" id="gaugeVal">0</div>
+          <div class="k">FPS</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Per-class breakdown -->
+    <div class="panel area-class">
+      <div class="panel-head">
+        <span class="panel-title">Vehicle Class Breakdown</span>
+        <span class="panel-sub">unique counts</span>
+      </div>
+      <div class="chart-box tall"><canvas id="classChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="results" id="results">
+    <div class="result-grid">
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Annotated Result</span></div>
+        <video id="player" controls></video>
+        <div class="download-row"><a class="download" id="download" href="#" download>⬇ Download annotated video</a></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Summary</span></div>
+        <div class="summary">
+          <div class="big"><div class="label">Total unique</div><div class="value v-blue" id="total">0</div></div>
+          <div class="big"><div class="label">IN</div><div class="value v-green" id="inTotal">0</div></div>
+          <div class="big"><div class="label">OUT</div><div class="value v-red" id="outTotal">0</div></div>
+        </div>
+        <div class="fps-grid" id="fpsGrid"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const CLASS_STYLE = {
+  car:        { color: "#4f9dff", label: "Cars" },
+  motorcycle: { color: "#2fd27a", label: "Motorcycles" },
+  bus:        { color: "#ffb020", label: "Buses" },
+  truck:      { color: "#b06bff", label: "Trucks" },
+};
+
+// ---- DOM ----
+const $ = (id) => document.getElementById(id);
+const drop = $("drop"), fileInput = $("file"), startBtn = $("start"), sampleBtn = $("sample");
+const pbox = $("pbox"), pbar = $("pbar"), pstatus = $("pstatus"), ppct = $("ppct");
+const errorBox = $("error"), results = $("results");
+const liveImg = $("liveImg"), liveIdle = $("liveIdle"), liveFrame = $("liveFrame");
+const strideSel = $("stride"), confInput = $("conf");
+const statusPill = $("statusPill"), statusText = $("statusText");
+const alertsList = $("alertsList"), alertCount = $("alertCount");
+
+// ---- State ----
+let selectedFile = null;
+let pollTimer = null;
+let flowChart = null, classChart = null;
+let flowLabels = [], flowUnique = [], flowIn = [], flowOut = [];
+let lastLive = null;
+let fpsPrev = null;
+
+// ============================================================
+// Clock
+// ============================================================
+function tickClock() {
+  $("clock").textContent = new Date().toLocaleTimeString([], { hour12: false });
+}
+tickClock(); setInterval(tickClock, 1000);
+
+// ============================================================
+// Toast
+// ============================================================
+function escapeHtml(text) {
+  const d = document.createElement("div"); d.textContent = text; return d.innerHTML;
+}
+function showToast(message, type = "info") {
+  const t = document.createElement("div");
+  t.className = `toast ${type}`;
+  const icons = { success: "✓", error: "✕", info: "ℹ" };
+  t.innerHTML = `<div>${icons[type] || "ℹ"}</div><div>${escapeHtml(message)}</div>`;
+  $("toastContainer").appendChild(t);
+  setTimeout(() => { t.classList.add("toast-exit"); setTimeout(() => t.remove(), 300); }, 5000);
+}
+
+// ============================================================
+// Status pill
+// ============================================================
+function setStatus(kind, text) {
+  statusPill.className = "pill " + kind;
+  statusText.textContent = text;
+}
+
+// ============================================================
+// File selection
+// ============================================================
+const MAX_FILE_SIZE_MB = 500;
+const ALLOWED_EXTENSIONS = [".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"];
+
+function validateFile(file) {
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (!ALLOWED_EXTENSIONS.includes("." + ext)) {
+    showToast(`Unsupported type "${ext}". Allowed: ${ALLOWED_EXTENSIONS.join(", ")}`, "error");
+    return false;
+  }
+  if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+    showToast(`Too large (${(file.size / 1048576).toFixed(1)} MB). Max ${MAX_FILE_SIZE_MB} MB.`, "error");
+    return false;
+  }
+  if (file.size === 0) { showToast("File is empty.", "error"); return false; }
+  return true;
+}
+
+function updateFileChip(file) {
+  let chip = $("fileChip");
+  if (!chip) {
+    chip = document.createElement("div");
+    chip.id = "fileChip"; chip.className = "file-chip";
+    chip.innerHTML = `<span class="name"></span><span class="size"></span><button type="button" class="remove" aria-label="Remove file">×</button>`;
+    drop.parentNode.insertBefore(chip, drop.nextSibling);
+    chip.querySelector(".remove").addEventListener("click", (e) => { e.stopPropagation(); clearFile(); });
+  }
+  chip.querySelector(".name").textContent = file.name;
+  chip.querySelector(".size").textContent = `· ${(file.size / 1048576).toFixed(1)} MB`;
+  chip.style.display = "inline-flex";
+  const strong = drop.querySelector("strong");
+  if (strong) strong.textContent = file.name;
+  startBtn.disabled = false;
+}
+
+function clearFile() {
+  selectedFile = null; fileInput.value = "";
+  const chip = $("fileChip"); if (chip) chip.remove();
+  const strong = drop.querySelector("strong");
+  if (strong) strong.textContent = "Drop a video here or click to browse";
+  startBtn.disabled = true;
+}
+
+function acceptFile(file) {
+  if (!file || !validateFile(file)) return;
+  selectedFile = file; updateFileChip(file); hideError();
+}
+
+drop.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => { if (fileInput.files[0]) acceptFile(fileInput.files[0]); });
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("hover"); }));
+["dragleave", "dragend"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("hover")));
+drop.addEventListener("drop", (e) => {
+  e.preventDefault(); drop.classList.remove("hover");
+  const f = e.dataTransfer.files[0]; if (f) acceptFile(f);
+});
+
+// ============================================================
+// UI helpers
+// ============================================================
+function showError(msg) { errorBox.textContent = msg; errorBox.style.display = "block"; }
+function hideError() { errorBox.style.display = "none"; errorBox.textContent = ""; }
+function setBusy(busy) {
+  startBtn.disabled = busy || !selectedFile;
+  sampleBtn.disabled = busy; strideSel.disabled = busy; confInput.disabled = busy;
+}
+function setProgress(pct, txt) {
+  pbox.style.display = "block";
+  pbar.style.width = Math.min(Math.max(pct, 0), 100) + "%";
+  ppct.textContent = Math.round(pct) + "%";
+  if (txt) pstatus.textContent = txt;
+}
+function setText(id, v) { const el = $(id); if (el) el.textContent = v; }
+
+// ============================================================
+// Charts
+// ============================================================
+function initCharts() {
+  if (flowChart || typeof Chart === "undefined") return;
+  Chart.defaults.color = "#8ea0c9";
+  Chart.defaults.font.size = 11;
+  Chart.defaults.borderColor = "#22325a";
+
+  const flowCtx = $("flowChart").getContext("2d");
+  flowChart = new Chart(flowCtx, {
+    type: "line",
+    data: {
+      labels: flowLabels,
+      datasets: [
+        { label: "Unique", data: flowUnique, borderColor: "#4f9dff", backgroundColor: "rgba(79,157,255,.15)", fill: true, tension: .35, pointRadius: 0, borderWidth: 2 },
+        { label: "IN", data: flowIn, borderColor: "#2fd27a", backgroundColor: "transparent", tension: .35, pointRadius: 0, borderWidth: 2 },
+        { label: "OUT", data: flowOut, borderColor: "#ff5d6c", backgroundColor: "transparent", tension: .35, pointRadius: 0, borderWidth: 2 },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxTicksLimit: 7 } },
+        y: { beginAtZero: true, grid: { color: "rgba(34,50,90,.6)" } },
+      },
+    },
+  });
+
+  const classCtx = $("classChart").getContext("2d");
+  classChart = new Chart(classCtx, {
+    type: "bar",
+    data: {
+      labels: Object.values(CLASS_STYLE).map((c) => c.label),
+      datasets: [{
+        data: [0, 0, 0, 0],
+        backgroundColor: Object.values(CLASS_STYLE).map((c) => c.color),
+        borderRadius: 6,
+        barThickness: 26,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, grid: { color: "rgba(34,50,90,.6)" }, ticks: { precision: 0 } },
+      },
+    },
+  });
+}
+
+function resetCharts() {
+  flowLabels.length = 0; flowUnique.length = 0; flowIn.length = 0; flowOut.length = 0;
+  if (flowChart) flowChart.update("none");
+  if (classChart) { classChart.data.datasets[0].data = [0, 0, 0, 0]; classChart.update("none"); }
+}
+
+function pushFlow(live) {
+  if (!live || !flowChart) return;
+  flowLabels.push(new Date().toLocaleTimeString([], { hour12: false, minute: "2-digit", second: "2-digit" }));
+  flowUnique.push(live.unique_total || 0);
+  flowIn.push(live.in_total || 0);
+  flowOut.push(live.out_total || 0);
+  const MAX = 40;
+  while (flowLabels.length > MAX) {
+    flowLabels.shift(); flowUnique.shift(); flowIn.shift(); flowOut.shift();
+  }
+  flowChart.update("none");
+}
+
+// ============================================================
+// Live data rendering
+// ============================================================
+function heavyShare(byClass, total) {
+  if (!total) return 0;
+  return Math.round(((byClass.bus || 0) + (byClass.truck || 0)) / total * 100);
+}
+
+function renderLive(live) {
+  if (!live) return;
+  lastLive = live;
+  const bc = live.by_class || {};
+  setText("cCar", bc.car || 0);
+  setText("cTruck", bc.truck || 0);
+  setText("cBus", bc.bus || 0);
+  setText("cMoto", bc.motorcycle || 0);
+  setText("cTotal", live.unique_total || 0);
+  setText("cIn", live.in_total || 0);
+  setText("cOut", live.out_total || 0);
+  setText("sHeavy", heavyShare(bc, live.unique_total) + "%");
+  setText("sFrames", `${live.frames_processed || 0} / ${live.frames_total || 0}`);
+  if (liveFrame) liveFrame.textContent = `Frame ${live.frames_processed || 0} / ${live.frames_total || 0}`;
+
+  if (classChart) {
+    classChart.data.datasets[0].data = [
+      bc.car || 0, bc.motorcycle || 0, bc.bus || 0, bc.truck || 0,
+    ];
+    classChart.update("none");
+  }
+  pushFlow(live);
+  updateLiveFps(live.frames_processed);
+  updateAlerts(live);
+}
+
+function setGauge(fps) {
+  const max = 20;
+  const pct = Math.min(Math.max(fps / max, 0), 1);
+  const arc = $("gaugeArc");
+  if (arc) arc.setAttribute("stroke-dasharray", `${(pct * 251).toFixed(1)} 251`);
+  setText("gaugeVal", (Math.round(fps * 100) / 100).toFixed(2));
+}
+
+// Live processing FPS from the change in frames_processed between polls.
+function updateLiveFps(framesProcessed) {
+  const now = performance.now();
+  if (framesProcessed == null || framesProcessed <= 0) { fpsPrev = { frames: framesProcessed || 0, t: now }; return; }
+  if (fpsPrev && framesProcessed > fpsPrev.frames) {
+    const dt = (now - fpsPrev.t) / 1000;
+    if (dt > 0) {
+      const fps = (framesProcessed - fpsPrev.frames) / dt;
+      setText("sProcFps", fps.toFixed(2));
+      setGauge(fps);
+    }
+  }
+  fpsPrev = { frames: framesProcessed, t: now };
+}
+
+// ============================================================
+// Alerts (Phase 1: derived from real counts; threshold rules in Phase 2)
+// ============================================================
+function alertRow(kind, icon, title, desc) {
+  return `<div class="alert ${kind}"><span class="ic">${icon}</span><div><div class="t">${title}</div><div class="d">${desc}</div></div></div>`;
+}
+
+function updateAlerts(live) {
+  const rows = [];
+  const share = heavyShare(live.by_class || {}, live.unique_total);
+  if (live.unique_total > 0 && share >= 25) {
+    rows.push(alertRow("warn", "⚠", "High heavy-vehicle share", `${share}% of vehicles are buses/trucks.`));
+  }
+  if ((live.frames_total || 0) > 0) {
+    rows.push(alertRow("info", "▶", "Job in progress", `Frame ${live.frames_processed} of ${live.frames_total}.`));
+  }
+  if (live.in_total || live.out_total) {
+    rows.push(alertRow("info", "↔", "Directional counts", `${live.in_total} in · ${live.out_total} out.`));
+  }
+  if (!rows.length) rows.push(alertRow("ok", "✓", "All clear", "No active constraints."));
+  alertsList.innerHTML = rows.join("");
+  alertCount.textContent = rows.length;
+}
+
+function idleAlerts() {
+  alertsList.innerHTML = alertRow("ok", "✓", "All clear", "No active constraints.");
+  alertCount.textContent = 0;
+}
+
+// ============================================================
+// Results
+// ============================================================
+function renderResults(report) {
+  setText("total", report.unique_total ?? 0);
+  setText("inTotal", report.in_total ?? 0);
+  setText("outTotal", report.out_total ?? 0);
+
+  setText("sSrcFps", report.source_fps ?? "—");
+  setText("sProcFps", report.processing_fps ?? "—");
+  setText("sHeavy", heavyShare(report.by_class || {}, report.unique_total || 0) + "%");
+  setText("sFrames", `${report.frames_processed} / ${report.frames_total}`);
+  setGauge(report.processing_fps || 0);
+
+  const rows = [
+    ["Source FPS", report.source_fps],
+    ["Processing FPS", report.processing_fps],
+    ["Time", report.processing_seconds != null ? report.processing_seconds + " s" : "—"],
+    ["Duration", report.duration_seconds != null ? report.duration_seconds + " s" : "—"],
+    ["Frames", `${report.frames_processed} / ${report.frames_total}`],
+    ["Resolution", `${report.width} × ${report.height}`],
+  ];
+  $("fpsGrid").innerHTML = rows
+    .map(([k, v]) => `<div class="fps"><div class="k">${k}</div><div class="v">${v}</div></div>`)
+    .join("");
+
+  const player = $("player");
+  player.src = report.video_url; player.load();
+
+  const dl = $("download");
+  dl.href = report.download_url;
+  dl.setAttribute("download", `vehicle_count_${report.job_id}.mp4`);
+
+  results.style.display = "block";
+}
+
+// ============================================================
+// Polling
+// ============================================================
+function poll(jobId) {
+  pollTimer = setInterval(async () => {
+    try {
+      const res = await fetch(`/status/${jobId}`);
+      if (!res.ok) throw new Error(`Status request failed (${res.status})`);
+      const data = await res.json();
+
+      setProgress(data.progress || 0, `Processing — ${data.status}`);
+      renderLive(data.live);
+
+      if (data.status === "done") {
+        clearInterval(pollTimer); pollTimer = null;
+        setProgress(100, "Done");
+        setStatus("ok", "Completed");
+        liveIdle.style.display = "flex";
+        liveIdle.querySelector("div:last-child").textContent = "Processing complete — see the annotated result below";
+        try {
+          const rres = await fetch(`/result/${jobId}`);
+          if (!rres.ok) throw new Error(`Result request failed (${rres.status})`);
+          renderResults(await rres.json());
+          showToast("Processing complete.", "success");
+        } catch (err) { showError(err.message); }
+        setBusy(false);
+      } else if (data.status === "error") {
+        clearInterval(pollTimer); pollTimer = null;
+        setStatus("", "Error");
+        alertsList.innerHTML = alertRow("err", "✕", "Processing failed", escapeHtml(data.error || "Unknown error"));
+        alertCount.textContent = 1;
+        showError(data.error || "Processing failed.");
+        setBusy(false);
+      }
+    } catch (err) {
+      clearInterval(pollTimer); pollTimer = null;
+      setStatus("", "Error");
+      showError(err.message);
+      setBusy(false);
+    }
+  }, 700);
+}
+
+// ============================================================
+// Actions
+// ============================================================
+function resetForRun() {
+  hideError(); results.style.display = "none";
+  liveIdle.style.display = "flex";
+  liveIdle.querySelector("div:last-child").textContent = "Connecting to live stream…";
+  setBusy(true); setProgress(0, "Queued…");
+  setStatus("live", "Processing");
+  resetCharts();
+  setText("cCar", 0); setText("cTruck", 0); setText("cBus", 0); setText("cMoto", 0); setText("cTotal", 0);
+  setText("cIn", 0); setText("cOut", 0);
+  setText("sSrcFps", "—"); setText("sProcFps", "—"); setText("sHeavy", "—"); setText("sFrames", "—");
+  setGauge(0); idleAlerts();
+  fpsPrev = null;
+}
+
+function startLive(jobId) {
+  liveImg.src = `/stream/${jobId}?t=${Date.now()}`;
+  liveImg.style.display = "block";
+  liveIdle.style.display = "none";
+}
+
+async function startUpload() {
+  if (!selectedFile) return;
+  resetForRun();
+  const form = new FormData();
+  form.append("file", selectedFile);
+  const params = new URLSearchParams({ stride: strideSel.value, conf: confInput.value });
+  try {
+    const res = await fetch(`/upload?${params}`, { method: "POST", body: form });
+    if (!res.ok) throw new Error((await res.text()) || `Upload failed (${res.status})`);
+    const data = await res.json();
+    startLive(data.job_id);
+    poll(data.job_id);
+  } catch (err) {
+    showError(err.message); showToast(err.message, "error");
+    setStatus("", "Error"); setBusy(false);
+  }
+}
+
+async function startSample() {
+  resetForRun();
+  const params = new URLSearchParams({ stride: strideSel.value, conf: confInput.value });
+  try {
+    const res = await fetch(`/sample?${params}`, { method: "POST" });
+    if (!res.ok) throw new Error((await res.text()) || `Sample request failed (${res.status})`);
+    const data = await res.json();
+    startLive(data.job_id);
+    poll(data.job_id);
+  } catch (err) {
+    showError(err.message); showToast(err.message, "error");
+    setStatus("", "Error"); setBusy(false);
+  }
+}
+
+startBtn.addEventListener("click", startUpload);
+sampleBtn.addEventListener("click", startSample);
+
+// ============================================================
+// Boot
+// ============================================================
+window.addEventListener("load", initCharts);
+</script>
+</body>
+</html>
